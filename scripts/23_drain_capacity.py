@@ -47,7 +47,7 @@ Outputs: accra_flood/output/drain_capacity.csv        ranked segment table
 Run via:
     source scripts/_env.sh && .venv/bin/python scripts/23_drain_capacity.py
 """
-import os, json, math, subprocess
+import os, json, math, csv, argparse, subprocess
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -456,7 +456,59 @@ def reference_intensity(default=20.8):
         return default
 
 
+def load_observed_fill(path):
+    """Per-segment obstruction fraction observed from imagery (scripts/33).
+
+    What the imagery yields is a PLANFORM quantity: the share of the visible
+    channel surface occupied by refuse, silt or rooted vegetation. What this
+    model consumes is a fraction of DEPTH. They are not the same measurement,
+    and the bridge between them is an assumption, stated here rather than buried:
+
+      * For a rectangular section — 59% of the assessed network, 97% counting the
+        rectangular-elliptical ones — blocking a fraction f of the width to full
+        depth removes the same flow AREA as filling a fraction f of the depth.
+        In area terms the substitution is close to exact; it differs in wetted
+        perimeter, and so in hydraulic radius, by a modest amount.
+      * The imagery sees the channel SURFACE. Refuse bridging an otherwise clear
+        void overstates the blockage; silt lying under standing water understates
+        it. Neither bias is measurable from overhead imagery, and they act in
+        opposite directions.
+
+    Because that bridge is an assumption, the caller sweeps a scale factor over
+    it rather than asserting one value.
+
+    Only the HAND column is read. scripts/33 also publishes a model-extrapolated
+    column, and it is deliberately not used here: that model separates obstructed
+    from clear at AUC 0.63 against a label ceiling of 0.85, so propagating it
+    through the hydraulics would dress a near-chance classifier as a survey.
+
+    Returns (readings, sampled). `sampled` is every segment a person actually
+    looked at; `readings` only those where the channel could be seen. Keeping the
+    two apart matters: a segment absent from `readings` is either one nobody
+    sampled or one where the drain is invisible from above, and collapsing those
+    would report the sampling design as if it were a property of the drains.
+    """
+    obs, sampled = {}, {}
+    with open(path) as f:
+        for r in csv.DictReader(f):
+            oid = int(r["osm_id"])
+            if int(r.get("n_hand") or 0) > 0:
+                sampled[oid] = float(r.get("observable_hand") or "nan")
+            v = r.get("obstruction_hand", "")
+            if v not in ("", None):
+                obs[oid] = (float(v), float(r.get("observable_hand") or "nan"))
+    return obs, sampled
+
+
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--observed-fill", default=None,
+                    help="drain_obstruction.csv from scripts/33; re-rates each "
+                         "segment at its OBSERVED blockage instead of a swept one")
+    ap.add_argument("--depth-scale", type=float, default=None,
+                    help="planform-to-depth factor; default sweeps 0.5/0.75/1.0")
+    args = ap.parse_args()
+
     segs = load_segments()
     print(f"loaded {len(segs)} drain ways ({sum(s['length'] for s in segs)/1000:.1f} km)")
 
@@ -492,7 +544,12 @@ def main():
         q = (1.0 / n) * A * R ** (2.0 / 3.0) * math.sqrt(S)
         icrit = q * 3.6e6 / (RUNOFF_C * tot) if tot > 0 else float("nan")
 
-        def icrit_at(fill):
+        # The loop variables are bound as defaults, not closed over. This closure
+        # is now stored on the row and called again after the loop has finished
+        # (observed_blockage_report), and a late-binding closure would hand every
+        # segment the LAST segment's rating curve — silently, and in a way that
+        # first showed up as more siltation producing fewer failures.
+        def icrit_at(fill, s=s, n=n, S=S, tot=tot):
             c = cross_section(s["tags"], fill=fill)
             if c is None or tot <= 0:
                 return float("nan")
@@ -518,6 +575,7 @@ def main():
             "i_crit_mmh": icrit,
             "i_crit_b25": blocked[0.25], "i_crit_b50": blocked[0.50],
             "i_crit_b75": blocked[0.75], "blockage_to_fail": beta,
+            "icrit_at": icrit_at,       # re-rate this segment at any fill
             "plausible": (float(t.get("width", 0)) >= MIN_WIDTH
                           and float(t.get("depth", 0)) >= MIN_DEPTH
                           and float(t.get("depth", 0)) / max(float(t.get("width", 1e-9)), 1e-9)
@@ -544,9 +602,25 @@ def main():
           f"carry credible geometry and form the assessed network")
 
     report(good, ref_i)
-    write_outputs(rows)                     # every segment, flagged
+
+    obs_summary = None
+    if args.observed_fill:
+        obs, sampled = load_observed_fill(args.observed_fill)
+        scales = [args.depth_scale] if args.depth_scale else [0.5, 0.75, 1.0]
+        obs_summary = observed_blockage_report(good, ref_i, obs, sampled, scales)
+        for r in rows:                      # carry the observation into the outputs
+            o = obs.get(r["osm_id"])
+            r["obstruction_obs"] = o[0] if o else float("nan")
+            r["observable_frac"] = o[1] if o else float("nan")
+            r["i_crit_obs"] = (r["icrit_at"](min(o[0] * 0.75, 0.95))
+                               if o else float("nan"))
+
+    write_outputs(rows, observed=bool(args.observed_fill))
     figure(good, ref_i)
     print(f"\nwrote {CSV}\n      {GPKG}\n      {FIG}")
+    if obs_summary:
+        json.dump(obs_summary, open(os.path.join(OUTDIR, "observed_blockage.json"), "w"),
+                  indent=1)
 
 
 def report(rows, ref_i):
@@ -611,6 +685,65 @@ def report(rows, ref_i):
                   f"vs {np.median(oth):.1f} for the remainder")
 
 
+def observed_blockage_report(rows, ref_i, obs, sampled, depth_scales):
+    """Re-rate the network at its OBSERVED blockage instead of a swept one.
+
+    Stage 5's headline — 2.3% of the network fails a reference storm when clean,
+    25.8% at 75% siltation — was a scenario, and the scenario is where all the
+    consequence lived. This replaces the swept parameter with what scripts/31-33
+    actually saw in the imagery, for the segments where the channel could be seen
+    at all, and says plainly what happened to the rest.
+
+    Two things are held apart on purpose. The share of the network that is
+    OBSERVABLE is a property of the imagery and the drain, and it is reported
+    first because everything after it is conditional on it. The planform-to-depth
+    factor is an assumption (see load_observed_fill) and is swept, so a reader can
+    see which conclusions survive it and which do not.
+    """
+    samp = [r for r in rows if r["osm_id"] in sampled]
+    seen = [r for r in rows if r["osm_id"] in obs]
+    blind = [r for r in samp if r["osm_id"] not in obs]
+    L = np.array([r["length_m"] for r in rows])
+    Lp = np.array([r["length_m"] for r in samp]) if samp else np.array([0.0])
+    Ls = np.array([r["length_m"] for r in seen]) if seen else np.array([])
+    print(f"\n--- Observed blockage (scripts/31-33) ---")
+    print(f"  assessed network            {len(rows)} segments, {L.sum()/1000:.1f} km")
+    print(f"  randomly sampled and read   {len(samp)} segments, {Lp.sum()/1000:.1f} km "
+          f"({Lp.sum()/L.sum():.1%} of assessed length)")
+    print(f"    channel visible           {len(seen)} segments, {Ls.sum()/1000:.1f} km "
+          f"({Ls.sum()/Lp.sum():.1%} of the sampled length)")
+    print(f"    invisible from above      {len(blind)} segments, "
+          f"{sum(r['length_m'] for r in blind)/1000:.1f} km — culverted, slabbed, "
+          f"roofed or under canopy")
+    print(f"  not sampled                 {len(rows)-len(samp)} segments, "
+          f"{(L.sum()-Lp.sum())/1000:.1f} km (a limit of this survey, not of the drains)")
+    if not seen:
+        return
+    f = np.array([obs[r["osm_id"]][0] for r in seen])
+    print(f"  observed obstruction        median {np.median(f):.2f}, "
+          f"mean {f.mean():.2f}, p10 {np.percentile(f,10):.2f}, "
+          f"p90 {np.percentile(f,90):.2f}")
+
+    print(f"\n  Failure of the reference storm ({ref_i:.1f} mm/h) on the OBSERVABLE "
+          f"{Ls.sum()/1000:.1f} km:")
+    print(f"    {'planform->depth':>17s} {'segments':>9s} {'km':>7s} {'share':>7s}")
+    base = np.array([r["i_crit_mmh"] for r in seen])
+    m0 = np.isfinite(base) & (base <= ref_i)
+    print(f"    {'clean (0%)':>17s} {m0.sum():9d} {Ls[m0].sum()/1000:7.1f} "
+          f"{Ls[m0].sum()/Ls.sum():7.1%}")
+    out = {}
+    for s in depth_scales:
+        v = np.array([r["icrit_at"](min(obs[r["osm_id"]][0] * s, 0.95)) for r in seen])
+        m = np.isfinite(v) & (v <= ref_i)
+        out[s] = (int(m.sum()), float(Ls[m].sum() / 1000), float(Ls[m].sum() / Ls.sum()))
+        print(f"    {f'x{s:.2f}':>17s} {m.sum():9d} {Ls[m].sum()/1000:7.1f} "
+              f"{Ls[m].sum()/Ls.sum():7.1%}")
+    print(f"    {'75% swept (S5)':>17s} " + " " * 4 +
+          f"{sum(1 for r in seen if np.isfinite(r['i_crit_b75']) and r['i_crit_b75'] <= ref_i):5d} "
+          f"{sum(r['length_m'] for r in seen if np.isfinite(r['i_crit_b75']) and r['i_crit_b75'] <= ref_i)/1000:7.1f}")
+    return out
+
+
 def blockage_report(rows, ref_i):
     """How much siltation does it take to overwhelm the network?
 
@@ -641,12 +774,14 @@ def blockage_report(rows, ref_i):
           f"{lengths[vuln].sum()/1000:.1f} km ({lengths[vuln].sum()/lengths.sum():.1%})")
 
 
-def write_outputs(rows):
+def write_outputs(rows, observed=False):
     cols = ["osm_id", "i_crit_mmh", "i_crit_b25", "i_crit_b50", "i_crit_b75",
             "blockage_to_fail", "capacity_m3s", "catchment_ha", "local_ha",
             "length_m", "width_m", "depth_m", "profile", "area_m2", "hyd_radius_m",
             "manning_n", "material", "smoothness", "slope_used", "slope_raw",
             "plausible", "covered", "surveyed", "defaults_used", "lon", "lat"]
+    if observed:
+        cols += ["obstruction_obs", "observable_frac", "i_crit_obs"]
     with open(CSV, "w") as f:
         f.write("rank," + ",".join(cols) + "\n")
         for i, r in enumerate(rows, 1):

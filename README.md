@@ -30,6 +30,8 @@ which prior work has relied.
   the hydrographic network to rank hazard loci
 - **Open-channel hydraulics** — Manning conveyance capacity of field-surveyed
   drain cross-sections, and its collapse under progressive siltation
+- **Corridor observation** — drain-aligned image chips cut at native 2–5 cm
+  along every surveyed segment, to observe channel condition rather than assume it
 - **Reproducible by construction** — open data, scripted acquisition, and a
   version-controlled methodology rather than committed binary payloads
 
@@ -64,6 +66,12 @@ inaugural area of interest.
 > exactly. The model state is a build artefact and is not versioned: run
 > `.venv/bin/python scripts/30_dashboard_data.py` first, then open
 > `docs/dashboard/index.html`.
+>
+> **Observing siltation.** Stage 6 goes to the imagery to measure the blockage
+> parameter Stage 5 could only sweep. It returns a first direct observation of
+> channel condition and a documented negative on automating it; the full account,
+> including the label-noise floor and the three eliminated explanations for that
+> negative, is [`docs/stage6_siltation.md`](docs/stage6_siltation.md).
 
 ## 1. Motivation and Problem Formulation
 
@@ -503,6 +511,75 @@ contributor at the Odaw outfall — is outside this model. And every intensity
 here is anchored to a floor known to understate the truth, so the failure shares
 are lower bounds.
 
+### Observing siltation rather than assuming it (Stage 6)
+
+Everything consequential in Stage 5 rested on a parameter nobody had measured.
+Stage 6 went to the imagery to measure it, and returns a mixed result: a first
+direct observation of channel condition, and a clean negative on automating it.
+The full account is in [`docs/stage6_siltation.md`](docs/stage6_siltation.md).
+
+Because the survey gives the centreline of every drain, `scripts/31` cuts
+corridor chips **along** each segment rather than tiling blindly — 2,436 chips on
+633 segments, each rotated so the channel runs left-to-right, each covering a
+fixed 10 m × 6 m of ground, and each cut at its **scene's native 2.01–5.20 cm**
+rather than the 5 cm the building model was trained at. A building is 10 m
+across; the median surveyed drain is 0.50 m.
+
+`scripts/32` records an ordinal channel state per chip — clear, partial, choked,
+or not visible — and measures the label-noise floor by re-reading 90 chips blind:
+**0.851 raw agreement (κ 0.698)** on clear-versus-obstructed, **0.922** on
+visible-versus-not. This is a test–retest by one interpreter, so it is an upper
+bound on reliability, and it is the ceiling every score below must be read
+against. 300 chips on 150 segments were read.
+
+**Refuse is not reliably separable at this resolution — a documented negative.**
+Holding segments out whole, obstruction is predicted at AUC 0.626 by sixteen
+hand-built photometric features and at **AUC 0.510 — chance — by the Stage-2
+production encoder**, against that 0.851 ceiling. The encoder result is a sharper
+negative than the Stage-2 transfer failure: there the representation degraded,
+here it carries no signal at all. A network fitted to find buildings has learned
+nothing that separates a choked channel from an open one, on the identical
+imagery. Three competing explanations were tested rather than assumed: finer
+imagery does not rescue it (photometry gains at ≤3.6 cm, the encoder loses, and
+neither approaches the floor); the learning curve is flat from 39 to 99 segments,
+so more labels of this kind will not help; and unambiguous full blockage is too
+rare to learn — 6 chips in 300 — because almost all observed obstruction sits in
+the ambiguous middle where the annotator agrees with themselves least. The model
+column is therefore published under a separate name and **never merged** into the
+hand reads; a near-chance classifier propagated through the hydraulics would
+dress itself as a survey.
+
+**What the hand reads do show.** On a random sample of 150 segments (9.0 km,
+19.9% of the assessed network), the channel was visible on 99 segments (6.0 km,
+67.1% of sampled length; 51.0% of individual stations). Observed surface
+obstruction is **median 0.25, mean 0.29, 95% CI 0.23–0.34** — between Stage 5's
+25% and 50% swept levels, nowhere near 75%. Re-rating those segments at what was
+actually seen:
+
+| Invert condition | Segments failing | Length | Share of readable sample |
+|------------------|------------------|--------|--------------------------|
+| Clean section | 1 | 0.04 km | 0.7% |
+| Observed × 0.75 | 1 | 0.04 km | 0.7% |
+| Observed × 1.00 | 3 | 0.22 km | 3.6% |
+| 75% silted (Stage 5's scenario) | 23 | 1.4 km | **23%** |
+
+**Stage 5's catastrophic scenario is not the observed state of the sampled
+network.** The elevenfold amplification remains a correct statement about the
+network's *sensitivity* — and that sensitivity is what makes maintenance the
+governing variable — but it should not be read as a description of present
+conditions.
+
+Three caveats carry real weight. Overhead imagery sees the channel *surface*, so
+silt beneath standing water is invisible and the 0.29 figure is best read as a
+**floor**. Coverage is 13.3% of assessed length. And the practical observability
+ceiling is well below the ~82% the culvert tags imply: even among drains the
+survey calls *open*, only **60%** of stations could be read, the remainder lost
+to roof overhang, building lean in the orthomosaic, canopy and shadow. What would
+move this forward is not more of the same annotation but a different view —
+oblique or street-level imagery, multi-temporal differencing, or acquisition
+immediately after rainfall, where standing water in a drain that should be
+flowing is a far stronger signal than refuse texture.
+
 ## 6. Repository Structure
 
 ```
@@ -540,7 +617,11 @@ are lower bounds.
 │   ├── 26_build_middle_odaw_tiles.py      # consensus tile corpus at 5 cm
 │   ├── 27_transfer_eval.py                # zero-shot transfer test (+ --control)
 │   ├── 28_joint_finetune.py               # leave-one-site-out + --production
-│   └── 29_paper_figures.py                # builds docs/paper/vision_report.pdf
+│   ├── 29_paper_figures.py                # builds docs/paper/vision_report.pdf
+│   ├── 30_dashboard_data.py               # builds the interactive screening model
+│   ├── 31_drain_corridors.py              # drain-aligned chips at native GSD (Stage 6)
+│   ├── 32_label_channels.py               # channel-state annotation + label-noise floor
+│   └── 33_channel_model.py                # obstruction inference (documented negative)
 └── accra_flood/               # working tree (data dirs are gitignored)
     ├── data/                  # DEM (regenerated)
     ├── drains/                # surveyed drainage network (regenerated)
@@ -603,6 +684,27 @@ convective intensities that actually cause the flooding, which bounds every
 absolute figure reported here from below; and the longitudinal grades are
 constrained to an engineering range rather than measured, though the ranking is
 invariant to that choice.
+
+That objective has now been attempted, and the answer is a qualified no.
+Stage 6 did convert the blockage parameter into an observation on a random
+sample — 150 segments read by hand, 0.29 mean surface obstruction, and a
+consequent failure share far below the 75% scenario — but it did not produce an
+instrument that can extend that sample to the network. Obstruction is predicted
+at AUC 0.626 by photometric features and at chance by the Stage-2 encoder,
+against a 0.851 label ceiling, and the three obvious remedies were tested and
+eliminated: finer imagery, more labels, and an easier class boundary. The
+constraint is not the model. It is that a nadir view of a 0.50 m channel between
+two buildings carries little information about what is inside it, and that only
+about 60% of even the *uncovered* drains can be read from above at all once roof
+overhang, orthomosaic building lean, canopy and shadow are accounted for. The
+productive directions are therefore changes of *observation* rather than of
+architecture: oblique or street-level imagery that can see the invert;
+multi-temporal differencing over the same corridor, which turns a hard absolute
+judgement into an easier relative one and reuses machinery this repository
+already has; acquisition immediately after rainfall, where standing water in a
+drain that should be flowing is a far stronger and more directly hydraulic
+signal than refuse texture; and a second independent annotator, since the
+current label floor is a test–retest and therefore optimistic.
 
 ## 9. Licence and Citation
 
