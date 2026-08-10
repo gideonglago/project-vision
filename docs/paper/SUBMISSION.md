@@ -14,9 +14,12 @@ Imagery: A Reproducible Open-Data Pipeline for the Odaw Basin, Accra
 
 ## Authors
 
-Gideon Glago — sole author, Independent researcher, glagoegideon@gmail.com.
-Coversheet is now page 1 of the PDF and carries all of this.
-the preprint findable and is worth the five minutes.
+Gideon Glago — sole author. Affiliation: **Independent researcher**.
+Correspondence: **glagoegideon@gmail.com**. The coversheet on page 1 of the PDF
+already carries all three, as EarthArXiv's moderation policy requires.
+
+Optional: link an ORCID (free, orcid.org, five minutes). It makes the preprint
+permanently findable under your name and costs nothing.
 
 ## Abstract
 
