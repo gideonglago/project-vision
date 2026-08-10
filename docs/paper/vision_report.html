@@ -77,7 +77,7 @@
 
 <div class="abstract">
 <h4>Abstract</h4>
-<p>Recurrent inundation in metropolitan Accra is, on the preponderance of the evidence, an anthropogenic rather than a climatological phenomenon: its proximate determinants are the obstruction of drainage by solid waste and the encroachment of structures onto watercourses. These determinants are metre-scale and therefore invisible to the moderate-resolution satellite imagery on which prior work has relied; municipal authorities presently enumerate them by pedestrian survey conducted after floods. This work develops a five-stage, fully reproducible pipeline that couples deep-learning semantic segmentation of centimetre-resolution aerial orthoimagery with terrain hydrology and open-channel hydraulics, using only openly licensed data, across five informal settlements of the Odaw catchment. Four results are reported. First, segmentation accuracy in this setting is bounded by label noise rather than model capacity, and a cross-source <em>consensus verification</em> scheme — trusting only pixels on which two independent footprint sources agree, and excluding disputed pixels from loss and metric alike — raises the honest score from 0.58 to 0.80 IoU while revealing that the incumbent model had never been deficient, only mis-benchmarked. Second, height above nearest drainage separates flood-reported localities from elevated controls at <em>p</em> = 0.0074 in a basin for which no flood extent has ever been published. Third, Manning conveyance analysis of 652 field-surveyed drain cross-sections finds the network is <em>not</em> undersized — 2.3% fails a conservative reference storm when clean — but that siltation to three-quarters depth multiplies the failing length elevenfold to 25.8%, relocating the hazard from construction to maintenance. Fourth, cross-site degradation of the segmentation model is shown by leave-one-site-out testing to be a limitation of corpus coverage rather than a ceiling, recovering a mean of +0.287 IoU on unseen settlements. Four negative results are documented alongside, including the finding that reanalysis rainfall cannot supply a design storm for Accra.</p>
+<p>Recurrent inundation in metropolitan Accra is, on the preponderance of the evidence, an anthropogenic rather than a climatological phenomenon: its proximate determinants are the obstruction of drainage by solid waste and the encroachment of structures onto watercourses. These determinants are metre-scale and therefore invisible to the moderate-resolution satellite imagery on which prior work has relied; municipal authorities presently enumerate them by pedestrian survey conducted after floods. This work develops a six-stage, fully reproducible pipeline that couples deep-learning semantic segmentation of centimetre-resolution aerial orthoimagery with terrain hydrology and open-channel hydraulics, using only openly licensed data, across five informal settlements of the Odaw catchment. Its scope is deliberately bounded: the system maps the built fabric and the drainage network, rates whether that network's measured geometry suffices, and tests the rating against independently documented flood history. Five results are reported. First, segmentation accuracy in this setting is bounded by label noise rather than model capacity; a cross-source <em>consensus verification</em> scheme — trusting only pixels on which two independent footprint sources agree, and excluding disputed pixels from loss and metric alike — establishes that the incumbent model was never deficient but mis-benchmarked, scoring 0.77 on verified pixels where it scored 0.58 against raw labels, and retraining under the corrected supervision reaches 0.80. Second, height above nearest drainage separates flood-reported localities from elevated controls at <em>p</em> = 0.0074 in a basin for which no flood extent has ever been published. Third, Manning conveyance analysis of 652 field-surveyed drain cross-sections finds the network is <em>not</em> undersized: 2.3% fails a conservative reference storm when clean, and siltation to three-quarters depth would multiply the failing length elevenfold to 25.8%. Fourth, that scenario is then measured rather than assumed — hand interpretation of 99 readable segments returns a mean surface obstruction of 0.29, so the elevenfold figure describes the network's <em>sensitivity</em> to siltation and not its present condition, under which one segment in ninety-nine fails. Fifth, cross-site degradation of the segmentation model is shown by leave-one-site-out testing to be a limitation of corpus coverage rather than a ceiling, recovering a mean of +0.287 IoU on unseen settlements. Five negative results are documented alongside, among them that reanalysis rainfall cannot supply a design storm for Accra, and that obstruction is not separable from overhead imagery at this resolution — a building-segmentation encoder discriminates blocked from clear channel at chance. Automated obstruction sensing is therefore scoped out of the present system and set out as future work, with the reasons quantified.</p>
 </div>
 
 <h2>1. Introduction</h2>
@@ -119,7 +119,7 @@
 
 <h2>4. Methods</h2>
 
-<p>The system is decomposed into loosely coupled stages rather than conceived as a monolithic end-to-end estimator. This is deliberate: the stages have different evidentiary standards, and a failure in one should be diagnosable without retraining the others.</p>
+<p>The system is decomposed into loosely coupled stages rather than conceived as a monolithic end-to-end estimator. This is deliberate: the stages have different evidentiary standards, and a failure in one should be diagnosable without retraining the others. The decomposition also fixes the scope. Four stages establish the setting — the built fabric, the terrain hydrology, the encroachment overlay and its trajectory. The fifth rates whether the surveyed drainage geometry suffices. The sixth asks what the channels actually contain, and returns a measurement together with a bound on how far that measurement can be automated; it is reported as a scoping study for future work rather than as a delivered capability, for reasons quantified in §5.7.</p>
 
 <h3>4.1 Semantic segmentation and consensus-verified supervision</h3>
 
@@ -145,7 +145,19 @@
 
 <p>Longitudinal grade is measured across a 300 m chord and clamped to the range urban drains are laid to (0.1–2%); the DEM places a segment within that range but is never permitted to assert a grade outside it. Since grade enters as <em>S</em><sup>1/2</sup>, the ranking is invariant to the choice and only absolute counts shift.</p>
 
-<h3>4.5 Cross-site evaluation protocol</h3>
+<h3>4.5 Corridor sampling and channel interpretation</h3>
+
+<p>Because the surveyed geometry is known, the channel need not be searched for: each centreline is
+walked at 20 m and a 10 × 6 m chip cut about the station, rotated by the local bearing so the
+channel runs consistently across the frame. This is a materially easier sampling problem than blind
+tiling, and it is what makes hand interpretation of a randomly drawn subset affordable. Each chip
+is scored for whether the channel is visible at all and, if so, for surface obstruction on a
+four-point scale; a blind re-read of a held-back portion establishes the reliability ceiling against
+which any automated method must be judged. Scene assignment uses each mission's traced flown
+footprint rather than its catalogue bounding box, the two differing by enough at one site to
+misroute 150 segments to imagery that does not cover them.</p>
+
+<h3>4.6 Cross-site evaluation protocol</h3>
 
 <p>Generalisation is measured by leave-one-site-out: a site is withheld <em>entirely</em>, the model is fine-tuned on the remaining four, and the withheld site is scored under the identical verified-pixel metric. Withholding whole sites rather than random tiles is what makes this a test of transfer rather than of interpolation — tiles drawn from a single 512 m window are far too spatially correlated for a random split to say anything about a new settlement.</p>
 
@@ -249,16 +261,93 @@
 <p style="margin:0">At full section the median segment conveys 0.61 m³/s against a median catchment of 0.64 ha and tolerates 309 mm/h — an intensity no Accra storm approaches. <strong>Capacity is lost to the state of the invert, not to its geometry.</strong> Siltation to three-quarters depth multiplies the failing length elevenfold; the median segment fails once 85% silted, and the most fragile fifth at 36%.</p>
 </div>
 
-<p>The policy reading is direct and runs against intuition. The instinctive response to a flooded city is to build larger drains; on this evidence the drains that exist are adequate for their local catchments when clean, and the binding constraint is refuse. That relocates the intervention from capital works to maintenance — and, critically for this project, from a quantity that must be designed to one that can be <em>observed from the air</em>.</p>
+<p>The policy reading is direct and runs against intuition. The instinctive response to a flooded city is to build larger drains; on this evidence the drains that exist are adequate for their local catchments when clean, and the binding constraint is the state of the invert. That relocates the intervention from capital works to maintenance.</p>
+
+<p>Two cautions attach to the table, and the second is the subject of §5.6. The siltation column is a <em>scenario</em>: it states what would happen at a given blockage, not what blockage obtains. And the elevenfold figure is a statement about the network's <strong>sensitivity</strong> to siltation, which is not the same claim as a description of its present condition. Read as the latter it would assert that a quarter of the surveyed network is currently failing, which the following section shows it is not.</p>
 
 <figure>
   <img src="fig/drain_capacity_accra.png" alt="Drain capacity map and siltation response curve">
   <figcaption><span class="fignum">Figure 6.</span> Left, the surveyed network coloured by the siltation fraction at which each segment fails the reference storm; red segments are the most fragile. Right, network length failing as a function of siltation, showing the sharp non-linearity beyond half-blockage.</figcaption>
 </figure>
 
+<h3>5.6 The siltation scenario, measured — and why it cannot be automated</h3>
+
+<p>A capacity model whose decisive parameter is a swept scenario invites the question of what that
+parameter actually is. Corridor imagery was therefore cut along the surveyed centrelines and read
+by hand. One hundred and fifty segments were sampled at random (9.0 km, 19.9% of the assessed
+network); on 99 of them (6.0 km) the channel could be seen at all. Across those, surface
+obstruction is <strong>median 0.25, mean 0.29, 95% CI 0.23–0.34</strong> — between the 25% and 50%
+levels of the Stage-5 sweep and nowhere near 75%. Re-rating the readable segments at what was
+observed rather than at a scenario, <strong>one of ninety-nine fails the reference storm, against
+twenty-three under the 75% case</strong>.</p>
+
+<p>This is the substantive correction to §5.5, and it cuts both ways. The network is in better
+condition than the alarming end of the sweep implies; but its fragility is unaltered, because
+fragility is a property of the geometry and the geometry has not changed. The honest statement is
+that the drains are presently coping and would stop coping under a degree of siltation that is
+neither implausible nor currently observed.</p>
+
+<p>The obstruction figure is a <strong>lower bound</strong> for a reason intrinsic to the sensor.
+Overhead imagery sees the channel surface. Refuse bridging an otherwise clear void overstates the
+blockage; silt lying beneath standing water is invisible and understates it — and silt is precisely
+what the Manning roughness term responds to.</p>
+
+<h3>5.7 Obstruction is not separable at this resolution</h3>
+
+<p>Automating the interpretation was then attempted and failed, and the failure is reported in the
+same detail as a success would have been. Segments were held out whole. Reliability was measured
+first, by blind re-reading of 90 chips: 0.851 agreement (κ = 0.698) on clear-versus-obstructed,
+0.922 on visible-versus-not. Being an intra-annotator test–retest by a single interpreter, that is
+an upper bound on what any model could be scored against.</p>
+
+<table>
+<caption class="cap"><span class="fignum">Table 4.</span> Discrimination on held-out segments, against a
+reliability ceiling of 0.851. The two tasks separate cleanly: whether the channel can be
+<em>seen</em> is learnable; whether it is <em>blocked</em> is not.</caption>
+<thead><tr><th>Model</th><th>Channel visible (AUC)</th><th>Channel obstructed (AUC)</th></tr></thead>
+<tbody>
+<tr><td>Majority baseline</td><td>0.500</td><td>0.500</td></tr>
+<tr><td>Photometric (16 hand-built features)</td><td class="em">0.701</td><td>0.626</td></tr>
+<tr><td>Stage-2 production encoder, frozen</td><td>0.677</td><td class="em">0.510</td></tr>
+</tbody>
+</table>
+
+<p>The encoder result is the sharper one. In §5.2 a building representation transferred
+<em>imperfectly</em> to unseen settlements; here, on imagery of the same ground, it carries
+<strong>no signal at all</strong> about what lies inside a channel — 0.510 against a 0.500 baseline.
+A model trained to find roofs has learned nothing that distinguishes refuse from water from
+concrete. Three candidate rescues were eliminated rather than assumed: finer imagery does not help
+(photometric discrimination improves at ≤3.6 cm while the encoder's <em>degrades</em>, and the
+effect does not survive a change of feature set); the learning curve is flat from 39 to 99 labelled
+segments, so the constraint is not sample size; and the most severe class is too rare to learn —
+6 chips in 300 — because the mass of obstruction sits in an ambiguous middle rather than at the
+extremes.</p>
+
+<p>Consequently the model's estimate is published in its own column and is <strong>never merged
+into the hand readings</strong>. A near-chance classifier propagated through a hydraulic model would
+acquire, from the precision of the arithmetic downstream of it, an authority it has not earned.</p>
+
+<p>There is a reason to think per-station classification is the wrong target, independent of
+resolution. A reach floods at its <em>controlling section</em>: one blocked culvert mouth backs
+water up through a hundred metres of otherwise clear channel. A segment mean — the statistic
+computed here — is therefore not the quantity that governs, and even a perfect station-level
+classifier would be answering a subtly different question from the one that matters. This also
+supplies a benign reading of the interpreter's own 0.851 ceiling: judging a 10 m window in
+isolation is genuinely ill-posed when the hydraulically decisive feature may lie just outside it.</p>
+
+<p><strong>Observability, not accuracy, is the operative ceiling.</strong> Only 60% of stations on
+drains the survey itself records as <em>open</em> could be read, the remainder lost to roof
+overhang, building lean in the orthomosaic, tree canopy and deep shadow. That is well below the
+~82% implied by the culvert tagging alone, and it bounds any overhead method regardless of model
+quality. One flaw in the present protocol is recorded rather than absorbed: the annotation contact
+sheets displayed the surveyed <span class="mono">covered</span> tag, so the covered-versus-open
+observability contrast is partly circular; the sole genuinely blind cross-check available,
+<span class="mono">material_smoothness</span>, is null (<em>t</em> = 0.77). The obstruction reading
+therefore rests on the hand labels and their test–retest, and on nothing further.</p>
+
 <h2>6. Negative results</h2>
 
-<p>Four lines of enquiry failed. Each is reported because it constrains what a successor should attempt.</p>
+<p>Five lines of enquiry failed. Each is reported because it constrains what a successor should attempt.</p>
 
 <p><strong>Reanalysis rainfall cannot supply a design storm for Accra.</strong> A Gumbel relation fitted to 45 years of ERA5 hourly precipitation<sup>5</sup> is internally well-behaved and reproduces the city's annual total of roughly 900 mm. It is nonetheless unusable: on every documented flood day the reanalysis returns a depth <em>below every annual maximum in the record</em>, rendering the lethal 3 June 2015 storm as a 5.1 mm/h, 10.8 mm/24 h day. Six sample points spanning the metropolis return byte-identical series, confirming that this is grid resolution and not storm displacement — one ~31 km cell covers the city, and coastal Accra's convective rainfall lies beneath it. This finding forced the inversion of the hydraulic model described in §4.4, and is the reason no absolute return-period statement appears in this work.</p>
 
@@ -268,7 +357,18 @@
 
 <p><strong>Stronger training recipes degrade accuracy under label noise.</strong> Documented in §5.1: aggressive augmentation and extended optimisation schedules scored below a plain baseline, because the additional capacity was spent memorising label error. On label-noisy corpora the productive intervention is on the supervision, not the recipe.</p>
 
-<p>A fifth hypothesis, that Alogboshie's transfer failure was a resampling artefact, was tested and refuted in §5.2. It is recorded here because the temptation to accept it was considerable: the resampling factors ranked the four sites in exactly their score order, which is precisely the kind of coincidence that survives casual scrutiny.</p>
+<p><strong>Overhead imagery cannot classify drain obstruction at this resolution.</strong> Documented
+in §5.7: a photometric model reaches AUC 0.626 and the project's own production segmentation
+encoder reaches 0.510 — chance — against an interpreter ceiling of 0.851, with finer imagery,
+more labels and class rarity each eliminated as the explanation. The negative is doubly
+informative, because the same models discriminate whether the channel is <em>visible</em> at AUC
+0.70: the imagery supports one judgement about the corridor and not the other. Sensing that would
+plausibly help is oblique or street-level acquisition that sees into the channel rather than onto
+it, multi-temporal differencing of the same corridor, which converts an absolute judgement into an
+easier relative one, or acquisition immediately after rainfall, where standing water in a drain
+that ought to be flowing is a stronger and more directly hydraulic signal than refuse texture.</p>
+
+<p>A sixth hypothesis, that Alogboshie's transfer failure was a resampling artefact, was tested and refuted in §5.2. It is recorded here because the temptation to accept it was considerable: the resampling factors ranked the four sites in exactly their score order, which is precisely the kind of coincidence that survives casual scrutiny.</p>
 
 <h2>7. Discussion</h2>
 
@@ -283,8 +383,9 @@
 <h2>8. Limitations</h2>
 
 <ul class="tight">
-<li><strong>Siltation is modelled as a scenario, not observed.</strong> The blockage sweep in §5.5 is a conditional statement. The survey's smoothness attribute is the only recorded proxy for invert condition and does not separate the fragile segments. Which drains are actually obstructed remains unmeasured, and is the principal open question this work leaves.</li>
-<li><strong>Roughly 18% of surveyed drains are covered or culverted</strong> and are therefore invisible to overhead imagery by construction, placing a hard ceiling on the coverage of any image-based extension.</li>
+<li><strong>The obstruction measurement is thin and partly unblinded.</strong> It rests on 99 readable segments read by a single interpreter, with a test–retest in place of a second annotator, and the one genuinely blind cross-check available is null. It is a lower bound besides: overhead sensing cannot see silt beneath standing water, which is the material the roughness term responds to.</li>
+<li><strong>Observability, not model accuracy, bounds any overhead method.</strong> Only 60% of stations on drains the survey records as open could be read; with covered and culverted reaches counted the practical ceiling falls well below the ~82% the tagging alone implies.</li>
+<li><strong>A segment mean is not the governing quantity.</strong> A reach floods at its controlling section, so averaging obstruction along a segment understates the effect of one severe local blockage. Addressing this requires obstruction located along the reach rather than summarised over it, which the present sampling does not provide.</li>
 <li><strong>Trunk conveyance is absent.</strong> The surveyed network is fragmented and represents tertiary street collectors; basin-scale backwater, a documented contributor at the Odaw outfall, lies outside the model.</li>
 <li><strong>Every intensity is anchored to a floor known to understate the truth</strong> (§6), so absolute failure shares are lower bounds and no return-period claim is made.</li>
 <li><strong>Longitudinal grades are constrained, not measured</strong> — bounded to engineering practice rather than surveyed — though the ranking is invariant to the choice.</li>
@@ -294,11 +395,15 @@
 
 <h2>9. Reproducibility</h2>
 
-<p>The pipeline is implemented as twenty-nine numbered scripts executed in sequence, each performing one acquisition or analysis step and each documenting its own rationale, including the steps that failed. Large rasters are excluded from version control and regenerated by the acquisition scripts; the repository versions the methodology rather than the payload. Remote cloud-optimised imagery is read by windowed range request rather than bulk download, so reconstructing the five-site corpus transfers roughly 1% of the 2.5 GB the scenes nominally occupy. All analysis outputs are published as CSV and GeoPackage alongside the figures reproduced here.</p>
+<p>The pipeline is implemented as thirty-three numbered scripts executed in sequence, each performing one acquisition or analysis step and each documenting its own rationale, including the steps that failed. One class of product is necessarily irreproducible and is therefore versioned rather than regenerated: the hand channel interpretations of §5.6, which no rerun can recreate. Large rasters are excluded from version control and regenerated by the acquisition scripts; the repository versions the methodology rather than the payload. Remote cloud-optimised imagery is read by windowed range request rather than bulk download, so reconstructing the five-site corpus transfers roughly 1% of the 2.5 GB the scenes nominally occupy. All analysis outputs are published as CSV and GeoPackage alongside the figures reproduced here.</p>
 
 <h2>10. Conclusion</h2>
 
-<p>Centimetre-resolution aerial imagery, combined exclusively with openly licensed ancillary data, is sufficient to localise and quantify the anthropogenic drivers of flooding in the Odaw basin: to delineate the built fabric at 0.80 verified IoU and to generalise that delineation across settlements it has not seen, to rank hydrological hazard against an independently significant terrain criterion, to enumerate encroachment on the drainage network and measure its decadal growth, and to establish by hydraulic analysis that the network's deficiency is one of maintenance rather than of capacity. The principal residual gap is the direct observation of drain obstruction, for which the imagery, the surveyed network, and a segmentation model validated across five sites are now all in place over the same ground.</p>
+<p>Centimetre-resolution aerial imagery, combined exclusively with openly licensed ancillary data, supports a specific and bounded claim about the Odaw basin. It delineates the built fabric at 0.80 verified IoU and generalises that delineation to settlements it has not seen; it ranks hydrological hazard against a terrain criterion that separates flood-reported from control localities at <em>p</em> = 0.0074; it enumerates encroachment on the drainage network and measures its decadal growth; and it rates the measured geometry of that network, finding it adequate for its local catchments when clean, presently obstructed to a mean of 0.29, and steeply sensitive to further siltation. Mapping the drainage and adjudicating its sufficiency is therefore within reach of open data. Sensing the <em>contents</em> of the channel is not.</p>
+
+<p>That boundary is drawn from measurement rather than from caution. Obstruction proved unseparable from overhead imagery at this resolution — a building encoder discriminates blocked from clear channel at chance — and only three-fifths of nominally open drains can be read at all. Both findings are quantified in §5.7 rather than deferred, because they define where the next increment of effort should go: not to more labels or finer orthomosaics, each of which was tested and neither of which helped, but to sensing that sees into the channel rather than onto it, and to locating obstruction along a reach rather than averaging it over one, since a reach floods at its controlling section.</p>
+
+<p>Two constraints on that future work are worth stating plainly, since both bear on how the present result should be extended. There is no water-level record for these drains, nor for any drain in the catchment; the validation anchor available is documented flood <em>occurrence</em> at locality level, which is what §5.3 uses and what a hydraulic rating can presently be tested against. And a probabilistic statement — how a given blockage shifts the likelihood of flooding at a given place — requires both that record and an obstruction observation the imagery cannot yet supply. The contribution of this work to that programme is to have established which of its components are already tractable, and to have measured, rather than assumed, the difficulty of the one that is not.</p>
 
 <h2>References</h2>
 <ol class="refs">

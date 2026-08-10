@@ -491,8 +491,10 @@ the deliberately conservative ERA5 floor. Capacity is lost to the *state* of the
 invert, not its geometry: siltation to three-quarters depth multiplies the
 failing length elevenfold, and the median segment fails once 85% silted, with
 the most fragile fifth going at 36%. The hazard is therefore a maintenance
-variable rather than a construction one, which is exactly the quantity that
-centimetre-resolution overhead imagery can observe and a design study cannot.
+variable rather than a construction one. Two cautions attach, both settled in
+Stage 6 below: the siltation column is a *scenario* rather than a condition, and
+the elevenfold figure describes the network's **sensitivity** to siltation, not
+how blocked it presently is.
 It also locates Stage 5 squarely on the project's central hypothesis: Accra's
 flooding is anthropogenic, and the anthropogenic term here is refuse in the
 channel, not an engineering deficit. Figure:
