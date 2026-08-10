@@ -65,13 +65,54 @@
   ul.tight li { margin-bottom: 3pt; }
   .pb { page-break-before: always; }
   sup { font-size: 7.5pt; }
+
+  /* Coversheet — required as page 1 by EarthArXiv: title, authors with
+     affiliation and email, and an explicit non-peer-reviewed statement. */
+  .cover { page-break-after: always; padding-top: 26mm; text-align: left; }
+  .cover h1 { font-size: 19pt; line-height: 1.22; margin: 0 0 20pt; }
+  .cover .authors { font-size: 12pt; font-weight: 650; margin: 0 0 3pt; }
+  .cover .affil { font-size: 10.5pt; color: #3c424c; margin: 0 0 1pt; }
+  .cover .email { font-size: 10.5pt; color: #3c424c; margin: 0 0 26pt;
+                  font-family: "Helvetica Neue", Arial, sans-serif; }
+  .cover .status { border: 0.8pt solid #16181c; padding: 11pt 13pt; margin: 0 0 22pt;
+                   font-size: 10.5pt; line-height: 1.45; }
+  .cover dl { margin: 0; font-size: 9.6pt; color: #3c424c;
+              display: grid; grid-template-columns: 38mm 1fr; gap: 5pt 0; }
+  .cover dt { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 8.6pt;
+              letter-spacing: .08em; text-transform: uppercase; color: #666d78;
+              padding-top: 1pt; }
+  .cover dd { margin: 0; }
 </style>
 </head>
 <body>
 <div class="wrap">
 
+<section class="cover">
+  <h1>Locating the Anthropogenic Drivers of Urban Flooding from Centimetre-Resolution
+  Aerial Imagery: A Reproducible Open-Data Pipeline for the Odaw Basin, Accra</h1>
+
+  <p class="authors">Gideon Glago</p>
+  <p class="affil">Independent researcher</p>
+  <p class="email">glagoegideon@gmail.com</p>
+
+  <p class="status"><strong>This is a non-peer-reviewed preprint submitted to
+  EarthArXiv.</strong> It has not been submitted to a journal for peer review. Subsequent
+  versions may differ; readers should consult the repository below for the current state
+  of the work and for the code and data underlying every figure and table reported here.</p>
+
+  <dl>
+    <dt>Correspondence</dt><dd>Gideon Glago — glagoegideon@gmail.com</dd>
+    <dt>Code and data</dt><dd>https://github.com/osamabinIaggin/project-vision</dd>
+    <dt>Licence</dt><dd>CC BY 4.0. Source code MIT. Derived data inherit the upstream
+      licences enumerated in Table 1.</dd>
+    <dt>Conflicts</dt><dd>None.</dd>
+    <dt>Funding</dt><dd>None.</dd>
+    <dt>Version</dt><dd>July 2026</dd>
+  </dl>
+</section>
+
 <h1>Locating the Anthropogenic Drivers of Urban Flooding from Centimetre-Resolution Aerial Imagery: A Reproducible Open-Data Pipeline for the Odaw Basin, Accra</h1>
-<p class="byline"><strong>Gideon Glago</strong></p>
+<p class="byline"><strong>Gideon Glago</strong> · Independent researcher · glagoegideon@gmail.com</p>
 <p class="meta">Project VISION &nbsp;·&nbsp; github.com/osamabinIaggin/project-vision &nbsp;·&nbsp; July 2026</p>
 <hr class="rule">
 
