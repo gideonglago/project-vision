@@ -55,7 +55,7 @@ None.
 
 ## Data and code availability
 
-All code, analysis outputs and figures: https://github.com/osamabinIaggin/project-vision
+All code, analysis outputs and figures: https://github.com/gideonglago/project-vision
 Input data are openly licensed third-party products, acquired by scripted steps and
 not redistributed; provenance is in Table 1 of the paper.
 
